@@ -13,18 +13,39 @@ function exclusiveEnd(date: Date): string {
   return stamp(next);
 }
 
+function escapeText(value: string): string {
+  return value.replace(/[\\,;]/g, '\\$&').replace(/\r\n|\r|\n/g, '\\n');
+}
+
+// RFC 5545 counts bytes, including the space on continuation lines.
+function foldLine(line: string): string {
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let result = '';
+  for (const char of line) {
+    const size = encoder.encode(char).length;
+    if (bytes + size > 75) {
+      result += '\r\n ';
+      bytes = 1;
+    }
+    result += char;
+    bytes += size;
+  }
+  return result;
+}
+
 function event(uid: string, start: Date, endExclusiveStamp: string, summary: string, description: string): string {
   return [
     'BEGIN:VEVENT',
-    `UID:${uid}@welche-kalenderwoche-ist-heute.at`,
-    `DTSTAMP:${stamp(new Date())}T000000Z`,
+    `UID:${escapeText(uid)}@welche-kalenderwoche-ist-heute.at`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')}`,
     `DTSTART;VALUE=DATE:${stamp(start)}`,
     `DTEND;VALUE=DATE:${endExclusiveStamp}`,
-    `SUMMARY:${summary}`,
-    `DESCRIPTION:${description}`,
+    `SUMMARY:${escapeText(summary)}`,
+    `DESCRIPTION:${escapeText(description)}`,
     'END:VEVENT',
     '',
-  ].join('\r\n');
+  ].map(foldLine).join('\r\n');
 }
 
 export function buildWeekIcs(info: WeekInfo, weekStart: Date, weekEnd: Date, holidays: Holiday[]): string {
@@ -46,7 +67,7 @@ export function buildWeekIcs(info: WeekInfo, weekStart: Date, weekEnd: Date, hol
       ),
     ),
   ];
-  return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//welche-kalenderwoche-ist-heute.at//KW//DE\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\n${events.join('')}\r\nEND:VCALENDAR\r\n`;
+  return `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//welche-kalenderwoche-ist-heute.at//KW//DE\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\n${events.join('')}END:VCALENDAR\r\n`;
 }
 
 export function downloadIcs(filename: string, contents: string) {
